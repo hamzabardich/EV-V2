@@ -41,6 +41,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/auth/**").permitAll()
                         .requestMatchers("/api/routing/**", "/api/vehicules/**").permitAll()
                         .requestMatchers("/api/bornes/**").permitAll()
+                        .requestMatchers("/api/chat/**").permitAll() // 👈 NOUVEAU : On ouvre la porte au Chatbot !
                         .requestMatchers("/api/admin/**").hasAuthority("ADMIN")
                         .anyRequest().authenticated()
                 )

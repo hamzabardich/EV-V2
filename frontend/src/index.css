@@ -1,2 +1,61 @@
 @import "tailwindcss";
 @import "leaflet/dist/leaflet.css";
+
+/* =========================================
+   ✨ ANIMATIONS PERSONNALISÉES (FinYourWay)
+   ========================================= */
+
+/* 1. Animation de la bulle du Chatbot (Flottement doux) */
+@keyframes bounce-slow {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-10px); }
+}
+.animate-bounce-slow {
+    animation: bounce-slow 3s infinite ease-in-out;
+}
+
+/* 2. Animation d'ouverture du Chatbot (Apparition fluide par le bas) */
+@keyframes fade-in-up {
+    0% {
+        opacity: 0;
+        transform: translateY(20px) scale(0.95);
+    }
+    100% {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+.animate-fade-in-up {
+    animation: fade-in-up 0.3s ease-out forwards;
+}
+
+/* =========================================
+   🎨 PERSONNALISATION DES BARRES DE DÉFILEMENT (Scrollbars)
+   ========================================= */
+
+/* Scrollbar discrète pour le Chatbot et l'historique */
+.custom-scrollbar::-webkit-scrollbar {
+    width: 6px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-track {
+    background: transparent;
+    border-radius: 10px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb {
+    background: #cbd5e1; /* Couleur slate-300 */
+    border-radius: 10px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+    background: #94a3b8; /* Couleur slate-400 au survol */
+}
+
+/* =========================================
+   🌍 AJUSTEMENTS POUR LA CARTE LEAFLET
+   ========================================= */
+/* Supprime la bordure bleue disgracieuse quand on clique sur la carte */
+.leaflet-container:focus {
+    outline: none;
+}

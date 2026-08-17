@@ -9,6 +9,9 @@ import MonCompte from './pages/MonCompte';
 import CatalogueVehicules from './pages/CatalogueVehicules';
 import CatalogueBornes from './pages/CatalogueBornes';
 
+// 🤖 IMPORT DU CHATBOT
+import ChatbotWidget from './components/ChatbotWidget';
+
 import { ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 
@@ -41,6 +44,10 @@ function App() {
                 <Route path="/garage" element={<ProtectedRoute><MesVehicules /></ProtectedRoute>} />
                 <Route path="/profil" element={<ProtectedRoute><MonCompte /></ProtectedRoute>} />
             </Routes>
+
+            {/* 🤖 LE CHATBOT FLOTTANT (Visible sur toutes les pages) */}
+            <ChatbotWidget />
+
         </Router>
     );
 }
