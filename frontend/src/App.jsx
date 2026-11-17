@@ -9,8 +9,9 @@ import MonCompte from './pages/MonCompte';
 import CatalogueVehicules from './pages/CatalogueVehicules';
 import CatalogueBornes from './pages/CatalogueBornes';
 
-// 🤖 IMPORT DU CHATBOT
+// 🤖 IMPORT DU CHATBOT ET DU BOUTON D'URGENCE
 import ChatbotWidget from './components/ChatbotWidget';
+import BoutonUrgence from './components/BoutonUrgence'; // 🚨 NOUVEL IMPORT
 
 import { ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
@@ -44,6 +45,9 @@ function App() {
                 <Route path="/garage" element={<ProtectedRoute><MesVehicules /></ProtectedRoute>} />
                 <Route path="/profil" element={<ProtectedRoute><MonCompte /></ProtectedRoute>} />
             </Routes>
+
+            {/* 🚨 LE BOUTON D'URGENCE FLOTTANT (Visible sur toutes les pages) */}
+            <BoutonUrgence />
 
             {/* 🤖 LE CHATBOT FLOTTANT (Visible sur toutes les pages) */}
             <ChatbotWidget />

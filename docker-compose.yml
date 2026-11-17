@@ -1,0 +1,48 @@
+services:
+  # 1. LA BASE DE DONNÉES (PostGIS)
+  db:
+    image: postgis/postgis:15-3.3
+    container_name: ev_database
+    env_file: .env
+    environment:
+      POSTGRES_DB: ev_routing
+      POSTGRES_USER: ${DB_USERNAME}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    ports:
+      - "5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  # 2. TON BACKEND SPRING BOOT (Désormais caché)
+  backend:
+    build: .
+    container_name: ev_backend
+    env_file: .env
+    # ATTENTION: On a retiré l'exposition des ports ici !
+    environment:
+      - DB_HOST=db
+    depends_on:
+      - db
+
+  # 3. LA NOUVELLE PASSERELLE (API Gateway anti-CORS)
+  gateway:
+    image: nginx:alpine
+    container_name: ev_gateway
+    ports:
+      - "8080:80" # C'est lui qui écoute sur le 8080 maintenant !
+    volumes:
+      - ./gateway.conf:/etc/nginx/conf.d/default.conf
+    depends_on:
+      - backend
+
+  # 4. TON FRONTEND REACT
+  frontend:
+    build: ./frontend
+    container_name: ev_frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+
+volumes:
+  pgdata:

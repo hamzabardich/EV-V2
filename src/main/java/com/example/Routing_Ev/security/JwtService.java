@@ -18,8 +18,7 @@ public class JwtService {
 
     // Clé secrète très complexe (Ne jamais la partager en production !)
     // Elle permet de "signer" mathématiquement nos tokens pour qu'ils soient infalsifiables.
-    private static final String SECRET_KEY = "3cfa76ef14937c1c0ea519f8fc057a80fcd04a7420f8e8bcd0a7567c272e007b";
-
+    private static final String SECRET_KEY = System.getenv("JWT_SECRET_KEY");
     // 1. Extraire l'email (username) depuis un token donné
     public String extractUsername(String token) {
         return extractClaim(token, Claims::getSubject);

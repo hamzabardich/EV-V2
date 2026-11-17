@@ -1,18 +1,18 @@
 package com.example.Routing_Ev.entities;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
-
-import java.time.LocalDateTime;
 import java.util.List;
 
 @Entity
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
+@Table(name = "trajets")
 public class Trajet {
 
     @Id
@@ -25,32 +25,29 @@ public class Trajet {
     private double endLongitude;
 
     private double distanceKm;
-    private long dureeMinutes;
+    private double dureeMinutes;
 
-    private LocalDateTime dateCreation;
+    @Column(name = "batterie_depart_pourcentage")
+    private Double batterieDepart;
 
-    // Association avec le véhicule choisi
     @ManyToOne
     @JoinColumn(name = "vehicule_id")
+    // On ignore tout ce qui pourrait relancer une boucle depuis le véhicule
+    @JsonIgnoreProperties({"utilisateur", "user", "proprietaire", "trajets", "listeTrajets", "hibernateLazyInitializer", "handler"})
     private Vehicule vehicule;
 
-    // Association avec les bornes trouvées sur ce trajet
+    @ManyToOne
+    @JoinColumn(name = "utilisateur_id")
+    // 🛑 LE VRAI PARE-FEU : On coupe totalement la conversion de l'utilisateur en JSON
+    @JsonIgnore
+    private Utilisateur utilisateur;
+
     @ManyToMany
     @JoinTable(
             name = "trajet_bornes",
             joinColumns = @JoinColumn(name = "trajet_id"),
             inverseJoinColumns = @JoinColumn(name = "borne_id")
     )
+    @JsonIgnoreProperties({"trajets", "hibernateLazyInitializer", "handler"})
     private List<BorneRecharge> bornesSuggerees;
-
-
-    @ManyToOne
-    @JoinColumn(name = "utilisateur_id")
-    @JsonIgnore
-    private Utilisateur utilisateur;
-
-    @PrePersist
-    public void prePersist() {
-        this.dateCreation = LocalDateTime.now();
-    }
 }
