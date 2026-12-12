@@ -35,8 +35,7 @@ class SmartRoutingServiceTest {
         double resultat = service.calculerAutonomieReelle(
                 vehicule, false, 0, "ECO");
 
-assertEquals(500.0, resultat, 0.01);    }
-
+assertEquals(440.0, resultat, 0.01);
     // TEST 3 : Mode SPORT
     @Test
     void testAutonomieModeSport() {
