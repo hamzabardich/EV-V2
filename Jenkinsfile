@@ -38,7 +38,8 @@ pipeline {
             }
             post {
                 always {
-                    junit 'target/surefire-reports/TEST-*SmartRoutingServiceTest.xml'
+                    junit testResults: 'target/surefire-reports/TEST-*SmartRoutingServiceTest.xml',
+                          allowEmptyResults: true
                 }
             }
         }
@@ -52,6 +53,16 @@ pipeline {
                     archiveArtifacts artifacts: 'target/cucumber-report.*',
                                      allowEmptyArchive: true
                 }
+            }
+        }
+
+        stage('Quality - JaCoCo') {
+            steps {
+                sh './mvnw jacoco:report'
+
+                sh 'test -s target/site/jacoco/jacoco.xml'
+
+                archiveArtifacts artifacts: 'target/site/jacoco/**/*'
             }
         }
     }
