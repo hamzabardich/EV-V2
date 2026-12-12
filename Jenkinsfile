@@ -5,6 +5,14 @@ pipeline {
         jdk 'JDK25'
     }
 
+    parameters {
+        string(
+            name: 'COVERAGE_THRESHOLD',
+            defaultValue: '0.80',
+            description: 'Seuil minimal de couverture (0.80 = 80%)'
+        )
+    }
+
     options {
         skipDefaultCheckout()
     }
@@ -63,6 +71,18 @@ pipeline {
                 sh 'test -s target/site/jacoco/jacoco.xml'
 
                 archiveArtifacts artifacts: 'target/site/jacoco/**/*'
+
+                script {
+                    def threshold = params.COVERAGE_THRESHOLD ?: '0.80'
+
+                    if (!(threshold ==~ /(?:0(?:\.\d+)?|1(?:\.0+)?)/)) {
+                        error('Le seuil doit être compris entre 0 et 1')
+                    }
+
+                    echo "Seuil de couverture : ${threshold}"
+
+                    sh "./mvnw jacoco:check -Djacoco.minimum.coverage=${threshold}"
+                }
             }
         }
     }
