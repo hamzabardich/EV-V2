@@ -31,6 +31,29 @@ pipeline {
                 sh './mvnw clean compile'
             }
         }
+
+        stage('Tests JUnit') {
+            steps {
+                sh './mvnw -Dtest=SmartRoutingServiceTest test'
+            }
+            post {
+                always {
+                    junit 'target/surefire-reports/TEST-*SmartRoutingServiceTest.xml'
+                }
+            }
+        }
+
+        stage('Tests Cucumber') {
+            steps {
+                sh './mvnw -Dtest=RunCucumberTest test'
+            }
+            post {
+                always {
+                    archiveArtifacts artifacts: 'target/cucumber-report.*',
+                                     allowEmptyArchive: true
+                }
+            }
+        }
     }
 
     post {
@@ -43,7 +66,6 @@ pipeline {
             ]) {
                 sh '''
                     set +x
-
                     curl --silent --show-error --fail \
                         --max-time 15 \
                         -X POST \
