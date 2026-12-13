@@ -85,6 +85,34 @@ pipeline {
                 }
             }
         }
+
+        stage('Quality - SonarQube') {
+            steps {
+
+                withSonarQubeEnv('SonarQube') {
+
+                    sh '''
+                        ./mvnw sonar:sonar \
+                            -Dsonar.projectKey=routing-ev \
+                            -Dsonar.projectName=Routing-EV \
+                            -Dsonar.coverage.jacoco.xmlReportPaths=target/site/jacoco/jacoco.xml
+                    '''
+                }
+
+                timeout(time: 10, unit: 'MINUTES') {
+                    script {
+
+                        def qualityGate = waitForQualityGate()
+
+                        echo "SonarQube Quality Gate : ${qualityGate.status}"
+
+                        if (qualityGate.status != 'OK') {
+                            error("SonarQube Quality Gate failed : ${qualityGate.status}")
+                        }
+                    }
+                }
+            }
+        }
     }
 
     post {
