@@ -92,7 +92,7 @@ pipeline {
                 withSonarQubeEnv('SonarQube') {
 
                     sh '''
-                        ./mvnw sonar:sonar \
+                        ./mvnw org.sonarsource.scanner.maven:sonar-maven-plugin:sonar \
                             -Dsonar.projectKey=routing-ev \
                             -Dsonar.projectName=Routing-EV \
                             -Dsonar.coverage.jacoco.xmlReportPaths=target/site/jacoco/jacoco.xml
