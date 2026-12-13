@@ -93,7 +93,7 @@ pipeline {
 
                     sh '''
                         ./mvnw org.sonarsource.scanner.maven:sonar-maven-plugin:sonar \
-                            -Dsonar.projectKey=routing-ev \
+                            -Dsonar.projectKey=routing-eV \
                             -Dsonar.projectName=Routing-EV \
                             -Dsonar.coverage.jacoco.xmlReportPaths=target/site/jacoco/jacoco.xml
                     '''
