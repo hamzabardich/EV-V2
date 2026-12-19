@@ -125,7 +125,6 @@ pipeline {
                             bat 'docker build -t routing-ev-backend:%BUILD_NUMBER% .'
 
                             bat 'docker image inspect routing-ev-backend:%BUILD_NUMBER%'
-
                         }
                     }
                 }
@@ -164,7 +163,6 @@ pipeline {
                             bat 'docker build -t routing-ev-frontend:%BUILD_NUMBER% frontend'
 
                             bat 'docker image inspect routing-ev-frontend:%BUILD_NUMBER%'
-
                         }
                     }
                 }
@@ -204,6 +202,78 @@ pipeline {
                             -Dsonar.qualitygate.wait=true \
                             -Dsonar.qualitygate.timeout=300
                     '''
+                }
+            }
+        }
+
+        stage('Nexus - Publish Docker Images') {
+            steps {
+                script {
+                    node('docker') {
+
+                        withCredentials([
+                            usernamePassword(
+                                credentialsId: 'nexus-credentials',
+                                usernameVariable: 'NEXUS_USERNAME',
+                                passwordVariable: 'NEXUS_PASSWORD'
+                            )
+                        ]) {
+
+                            powershell '''
+                                $ErrorActionPreference = 'Stop'
+                                $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+
+                                $registry = "localhost:8083"
+                                $tag = $env:BUILD_NUMBER
+
+                                try {
+
+                                    Write-Host "Connexion au registre Nexus"
+
+                                    $env:NEXUS_PASSWORD | docker login $registry --username $env:NEXUS_USERNAME --password-stdin
+
+                                    if ($LASTEXITCODE -ne 0) {
+                                        throw "Nexus authentication failed"
+                                    }
+
+                                    Write-Host "Publication du backend"
+
+                                    docker tag "routing-ev-backend:$tag" "$registry/routing-ev-backend:$tag"
+
+                                    if ($LASTEXITCODE -ne 0) {
+                                        throw "Backend Docker tag failed"
+                                    }
+
+                                    docker push "$registry/routing-ev-backend:$tag"
+
+                                    if ($LASTEXITCODE -ne 0) {
+                                        throw "Nexus backend push failed"
+                                    }
+
+                                    Write-Host "Publication du frontend"
+
+                                    docker tag "routing-ev-frontend:$tag" "$registry/routing-ev-frontend:$tag"
+
+                                    if ($LASTEXITCODE -ne 0) {
+                                        throw "Frontend Docker tag failed"
+                                    }
+
+                                    docker push "$registry/routing-ev-frontend:$tag"
+
+                                    if ($LASTEXITCODE -ne 0) {
+                                        throw "Nexus frontend push failed"
+                                    }
+
+                                    Write-Host "Images publiees dans Nexus"
+
+                                } finally {
+
+                                    docker logout $registry
+
+                                }
+                            '''
+                        }
+                    }
                 }
             }
         }
