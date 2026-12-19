@@ -88,9 +88,7 @@ pipeline {
 
         stage('Quality - SonarQube') {
             steps {
-
                 withSonarQubeEnv('SonarQube') {
-
                     sh '''
                         ./mvnw org.sonarsource.scanner.maven:sonar-maven-plugin:sonar \
                             -Dsonar.projectKey=routing-eV \
@@ -101,7 +99,6 @@ pipeline {
 
                 timeout(time: 10, unit: 'MINUTES') {
                     script {
-
                         def qualityGate = waitForQualityGate()
 
                         echo "SonarQube Quality Gate : ${qualityGate.status}"
@@ -110,6 +107,30 @@ pipeline {
                             error("SonarQube Quality Gate failed : ${qualityGate.status}")
                         }
                     }
+                }
+            }
+        }
+
+        // Nouveau stage de sécurité SCA
+
+        stage('Security - OWASP Dependency Check') {
+            steps {
+                withCredentials([
+                    string(
+                        credentialsId: 'nvd-api-key',
+                        variable: 'NVD_API_KEY'
+                    )
+                ]) {
+                    sh './mvnw dependency-check:check'
+                }
+            }
+
+            post {
+                always {
+                    archiveArtifacts(
+                        artifacts: 'target/dependency-check-report.*',
+                        allowEmptyArchive: true
+                    )
                 }
             }
         }
@@ -125,13 +146,14 @@ pipeline {
             ]) {
                 sh '''
                     set +x
+
                     curl --silent --show-error --fail \
                         --max-time 15 \
                         -X POST \
                         http://host.docker.internal:8000/webhooks/jenkins \
                         -H "Content-Type: application/json" \
                         -H "X-Webhook-Token: $WEBHOOK_TOKEN" \
-                        -d "{\\"build_number\\": $BUILD_NUMBER, \\"status\\": \\"FAILURE\\"}" \
+                        -d '{"build_number":'"$BUILD_NUMBER"',"status":"FAILURE"}' \
                         || echo "Webhook notification failed"
                 '''
             }
