@@ -47,8 +47,10 @@ pipeline {
 
             post {
                 always {
-                    junit testResults: 'target/surefire-reports/TEST-*SmartRoutingServiceTest.xml',
-                          allowEmptyResults: true
+                    junit(
+                        testResults: 'target/surefire-reports/TEST-*SmartRoutingServiceTest.xml',
+                        allowEmptyResults: true
+                    )
                 }
             }
         }
@@ -60,15 +62,16 @@ pipeline {
 
             post {
                 always {
-                    archiveArtifacts artifacts: 'target/cucumber-report.*',
-                                     allowEmptyArchive: true
+                    archiveArtifacts(
+                        artifacts: 'target/cucumber-report.*',
+                        allowEmptyArchive: true
+                    )
                 }
             }
         }
 
         stage('Quality - JaCoCo') {
             steps {
-
                 sh './mvnw jacoco:report'
 
                 sh 'test -s target/site/jacoco/jacoco.xml'
@@ -76,7 +79,6 @@ pipeline {
                 archiveArtifacts artifacts: 'target/site/jacoco/**/*'
 
                 script {
-
                     def threshold = params.COVERAGE_THRESHOLD ?: '0.80'
 
                     if (!(threshold ==~ /(?:0(?:\.\d+)?|1(?:\.0+)?)/)) {
@@ -92,7 +94,6 @@ pipeline {
 
         stage('Build - Package JAR') {
             steps {
-
                 sh './mvnw -DskipTests package'
 
                 sh '''
@@ -111,11 +112,8 @@ pipeline {
 
         stage('Docker Build - Backend') {
             steps {
-
                 script {
-
                     node('docker') {
-
                         dir('docker-backend-context') {
 
                             deleteDir()
@@ -125,6 +123,48 @@ pipeline {
                             bat 'docker version'
 
                             bat 'docker build -t routing-ev-backend:%BUILD_NUMBER% .'
+
+                            bat 'docker image inspect routing-ev-backend:%BUILD_NUMBER%'
+
+                        }
+                    }
+                }
+            }
+        }
+
+        stage('Docker Build - Frontend') {
+            steps {
+
+                sh '''
+                    test -f frontend/Dockerfile
+                    test -f frontend/package.json
+                    test -f frontend/package-lock.json
+                    test -f frontend/nginx.conf
+
+                    git archive --format=zip --output=frontend-context.zip HEAD frontend
+                '''
+
+                stash(
+                    name: 'frontend-docker-context',
+                    includes: 'frontend-context.zip'
+                )
+
+                script {
+                    node('docker') {
+                        dir('docker-frontend-context') {
+
+                            deleteDir()
+
+                            unstash 'frontend-docker-context'
+
+                            powershell '''
+                                Expand-Archive -LiteralPath 'frontend-context.zip' -DestinationPath '.' -Force
+                            '''
+
+                            bat 'docker build -t routing-ev-frontend:%BUILD_NUMBER% frontend'
+
+                            bat 'docker image inspect routing-ev-frontend:%BUILD_NUMBER%'
+
                         }
                     }
                 }
@@ -133,21 +173,18 @@ pipeline {
 
         stage('Security - OWASP Dependency Check') {
             steps {
-
                 withCredentials([
                     string(
                         credentialsId: 'nvd-api-key',
                         variable: 'NVD_API_KEY'
                     )
                 ]) {
-
                     sh './mvnw dependency-check:check'
                 }
             }
 
             post {
                 always {
-
                     archiveArtifacts(
                         artifacts: 'target/dependency-check-report.*',
                         allowEmptyArchive: true
@@ -158,9 +195,7 @@ pipeline {
 
         stage('Quality - SonarQube') {
             steps {
-
                 withSonarQubeEnv('SonarQube') {
-
                     sh '''
                         ./mvnw sonar:sonar \
                             -Dsonar.projectKey=routing-eV \
@@ -175,16 +210,13 @@ pipeline {
     }
 
     post {
-
         failure {
-
             withCredentials([
                 string(
                     credentialsId: 'jenkins-webhook-secret',
                     variable: 'WEBHOOK_TOKEN'
                 )
             ]) {
-
                 sh '''
                     set +x
 
