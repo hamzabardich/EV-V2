@@ -44,6 +44,7 @@ pipeline {
             steps {
                 sh './mvnw -Dtest=SmartRoutingServiceTest test'
             }
+
             post {
                 always {
                     junit testResults: 'target/surefire-reports/TEST-*SmartRoutingServiceTest.xml',
@@ -56,6 +57,7 @@ pipeline {
             steps {
                 sh './mvnw -Dtest=RunCucumberTest test'
             }
+
             post {
                 always {
                     archiveArtifacts artifacts: 'target/cucumber-report.*',
@@ -66,6 +68,7 @@ pipeline {
 
         stage('Quality - JaCoCo') {
             steps {
+
                 sh './mvnw jacoco:report'
 
                 sh 'test -s target/site/jacoco/jacoco.xml'
@@ -73,6 +76,7 @@ pipeline {
                 archiveArtifacts artifacts: 'target/site/jacoco/**/*'
 
                 script {
+
                     def threshold = params.COVERAGE_THRESHOLD ?: '0.80'
 
                     if (!(threshold ==~ /(?:0(?:\.\d+)?|1(?:\.0+)?)/)) {
@@ -86,6 +90,7 @@ pipeline {
             }
         }
 
+<<<<<<< HEAD
         stage('Quality - SonarQube') {
             steps {
                 withSonarQubeEnv('SonarQube') {
@@ -113,20 +118,25 @@ pipeline {
 
         // Nouveau stage de sécurité SCA
 
+=======
+>>>>>>> 4b8b605 (fix: SonarQube quality gate polling and OWASP stage order)
         stage('Security - OWASP Dependency Check') {
             steps {
+
                 withCredentials([
                     string(
                         credentialsId: 'nvd-api-key',
                         variable: 'NVD_API_KEY'
                     )
                 ]) {
+
                     sh './mvnw dependency-check:check'
                 }
             }
 
             post {
                 always {
+
                     archiveArtifacts(
                         artifacts: 'target/dependency-check-report.*',
                         allowEmptyArchive: true
@@ -134,16 +144,35 @@ pipeline {
                 }
             }
         }
+
+        stage('Quality - SonarQube') {
+            steps {
+
+                withSonarQubeEnv('SonarQube') {
+
+                    sh '''
+                        ./mvnw sonar:sonar \
+                            -Dsonar.projectKey=routing-eV \
+                            -Dsonar.projectName=Routing-EV \
+                            -Dsonar.coverage.jacoco.xmlReportPaths=target/site/jacoco/jacoco.xml \
+                            -Dsonar.qualitygate.wait=true \
+                            -Dsonar.qualitygate.timeout=300
+                    '''
+                }
+            }
+        }
     }
 
     post {
         failure {
+
             withCredentials([
                 string(
                     credentialsId: 'jenkins-webhook-secret',
                     variable: 'WEBHOOK_TOKEN'
                 )
             ]) {
+
                 sh '''
                     set +x
 
