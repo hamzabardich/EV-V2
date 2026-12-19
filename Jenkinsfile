@@ -90,6 +90,47 @@ pipeline {
             }
         }
 
+        stage('Build - Package JAR') {
+            steps {
+
+                sh './mvnw -DskipTests package'
+
+                sh '''
+                    test -f Dockerfile
+                    set -- target/*.jar
+                    test "$#" -eq 1
+                    test -s "$1"
+                '''
+
+                stash(
+                    name: 'backend-docker-context',
+                    includes: 'Dockerfile,target/*.jar'
+                )
+            }
+        }
+
+        stage('Docker Build - Backend') {
+            steps {
+
+                script {
+
+                    node('docker') {
+
+                        dir('docker-backend-context') {
+
+                            deleteDir()
+
+                            unstash 'backend-docker-context'
+
+                            bat 'docker version'
+
+                            bat 'docker build -t routing-ev-backend:%BUILD_NUMBER% .'
+                        }
+                    }
+                }
+            }
+        }
+
         stage('Security - OWASP Dependency Check') {
             steps {
 
