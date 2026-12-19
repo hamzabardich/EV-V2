@@ -90,36 +90,6 @@ pipeline {
             }
         }
 
-<<<<<<< HEAD
-        stage('Quality - SonarQube') {
-            steps {
-                withSonarQubeEnv('SonarQube') {
-                    sh '''
-                        ./mvnw org.sonarsource.scanner.maven:sonar-maven-plugin:sonar \
-                            -Dsonar.projectKey=routing-eV \
-                            -Dsonar.projectName=Routing-EV \
-                            -Dsonar.coverage.jacoco.xmlReportPaths=target/site/jacoco/jacoco.xml
-                    '''
-                }
-
-                timeout(time: 10, unit: 'MINUTES') {
-                    script {
-                        def qualityGate = waitForQualityGate()
-
-                        echo "SonarQube Quality Gate : ${qualityGate.status}"
-
-                        if (qualityGate.status != 'OK') {
-                            error("SonarQube Quality Gate failed : ${qualityGate.status}")
-                        }
-                    }
-                }
-            }
-        }
-
-        // Nouveau stage de sécurité SCA
-
-=======
->>>>>>> 4b8b605 (fix: SonarQube quality gate polling and OWASP stage order)
         stage('Security - OWASP Dependency Check') {
             steps {
 
@@ -164,6 +134,7 @@ pipeline {
     }
 
     post {
+
         failure {
 
             withCredentials([
