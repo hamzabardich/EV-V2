@@ -12,16 +12,33 @@ pipeline {
             defaultValue: '0.80',
             description: 'Seuil minimal de couverture (0.80 = 80%)'
         )
+
+        booleanParam(
+            name: 'DEMO_MODE',
+            defaultValue: false,
+            description: 'Mode demonstration : ignorer OWASP et SonarQube'
+        )
     }
 
     options {
         skipDefaultCheckout()
     }
 
+    triggers {
+        pollSCM('H/2 * * * *')
+    }
+
     stages {
 
         stage('Checkout') {
             steps {
+                script {
+                    if (params.DEMO_MODE) {
+                        currentBuild.description = 'DEMO : OWASP et SonarQube non executes'
+                        echo 'MODE DEMONSTRATION - Images non validees'
+                    }
+                }
+
                 checkout scm
             }
         }
@@ -171,6 +188,13 @@ pipeline {
         }
 
         stage('Security - OWASP Dependency Check') {
+
+            when {
+                expression {
+                    return !params.DEMO_MODE
+                }
+            }
+
             steps {
                 withCredentials([
                     string(
@@ -193,6 +217,13 @@ pipeline {
         }
 
         stage('Quality - SonarQube') {
+
+            when {
+                expression {
+                    return !params.DEMO_MODE
+                }
+            }
+
             steps {
                 withSonarQubeEnv('SonarQube') {
                     sh '''
@@ -212,134 +243,125 @@ pipeline {
                 script {
                     node('docker') {
 
-                        withCredentials([
-                            usernamePassword(
-                                credentialsId: 'nexus-registry-ci',
-                                usernameVariable: 'NEXUS_USERNAME',
-                                passwordVariable: 'NEXUS_PASSWORD'
-                            )
+                        withEnv([
+                            "NEXUS_DEMO_MODE=${params.DEMO_MODE ? 'true' : 'false'}"
                         ]) {
 
-                            powershell '''
-                                $registry = "localhost:8083"
-                                $tag = $env:BUILD_NUMBER
-
-                                $configDir = Join-Path $env:TEMP (
-                                    "nexus-ci-" + [guid]::NewGuid()
+                            withCredentials([
+                                usernamePassword(
+                                    credentialsId: 'nexus-registry-ci',
+                                    usernameVariable: 'NEXUS_USERNAME',
+                                    passwordVariable: 'NEXUS_PASSWORD'
                                 )
+                            ]) {
 
-                                try {
+                                powershell '''
 
-                                    Write-Host "Preparation de la configuration Nexus"
+                                    $registry = "localhost:8083"
+                                    $tag = $env:BUILD_NUMBER
 
-                                    New-Item -ItemType Directory `
-                                        -Path $configDir `
-                                        -ErrorAction Stop | Out-Null
+                                    $isDemo = $env:NEXUS_DEMO_MODE -eq 'true'
 
-                                    # Construire les informations d'authentification
-
-                                    $credentials = "$($env:NEXUS_USERNAME):$($env:NEXUS_PASSWORD)"
-
-                                    $auth = [Convert]::ToBase64String(
-                                        [System.Text.Encoding]::UTF8.GetBytes($credentials)
+                                    $configDir = Join-Path $env:TEMP (
+                                        "nexus-ci-" + [guid]::NewGuid()
                                     )
 
-                                    # Configuration Docker temporaire
+                                    try {
 
-                                    $config = @{
-                                        auths = @{
-                                            "localhost:8083" = @{
-                                                auth = $auth
+                                        Write-Host "Preparation Nexus"
+
+                                        New-Item -ItemType Directory `
+                                            -Path $configDir `
+                                            -ErrorAction Stop | Out-Null
+
+                                        $credentials = "$($env:NEXUS_USERNAME):$($env:NEXUS_PASSWORD)"
+
+                                        $auth = [Convert]::ToBase64String(
+                                            [System.Text.Encoding]::UTF8.GetBytes($credentials)
+                                        )
+
+                                        $config = @{
+                                            auths = @{
+                                                "localhost:8083" = @{
+                                                    auth = $auth
+                                                }
+                                            }
+                                        } | ConvertTo-Json -Depth 5
+
+                                        [System.IO.File]::WriteAllText(
+                                            (Join-Path $configDir "config.json"),
+                                            $config,
+                                            [System.Text.UTF8Encoding]::new($false)
+                                        )
+
+                                        $dockerHost = docker context inspect desktop-linux --format "{{.Endpoints.docker.Host}}"
+
+                                        if ($LASTEXITCODE -ne 0) {
+                                            throw "Docker context unavailable"
+                                        }
+
+                                        Remove-Item Env:DOCKER_CONTEXT -ErrorAction SilentlyContinue
+
+                                        $images = @(
+                                            "routing-ev-backend",
+                                            "routing-ev-frontend"
+                                        )
+
+                                        foreach ($image in $images) {
+
+                                            $source = "${image}:${tag}"
+
+                                            docker --host $dockerHost image inspect $source | Out-Null
+
+                                            if ($LASTEXITCODE -ne 0) {
+                                                throw "Docker image unavailable: $source"
                                             }
                                         }
-                                    } | ConvertTo-Json -Depth 5
 
-                                    [System.IO.File]::WriteAllText(
-                                        (Join-Path $configDir "config.json"),
-                                        $config,
-                                        [System.Text.UTF8Encoding]::new($false)
-                                    )
+                                        foreach ($image in $images) {
 
-                                    # Recuperer le moteur Docker Desktop
+                                            $source = "${image}:${tag}"
 
-                                    $dockerHost = docker context inspect desktop-linux --format "{{.Endpoints.docker.Host}}"
+                                            if ($isDemo) {
+                                                $target = "${registry}/demo-${image}:demo-${tag}"
 
-                                    if ($LASTEXITCODE -ne 0) {
-                                        throw "Docker context unavailable"
+                                                Write-Host "DEMO - Image non validee"
+                                            }
+                                            else {
+                                                $target = "${registry}/${image}:${tag}"
+                                            }
+
+                                            Write-Host "Publication de $target"
+
+                                            docker --host $dockerHost tag $source $target
+
+                                            if ($LASTEXITCODE -ne 0) {
+                                                throw "Docker tag failed: $source"
+                                            }
+
+                                            docker --config $configDir --host $dockerHost push $target
+
+                                            if ($LASTEXITCODE -ne 0) {
+                                                throw "Nexus push failed: $target"
+                                            }
+
+                                            Write-Host "Image published: $target"
+                                        }
+
+                                        Write-Host "Nexus publication successful"
+
                                     }
+                                    finally {
 
-                                    Remove-Item Env:DOCKER_CONTEXT -ErrorAction SilentlyContinue
+                                        if (Test-Path -LiteralPath $configDir) {
 
-                                    # Verifier la presence des deux images
+                                            Remove-Item -LiteralPath $configDir -Recurse -Force
 
-                                    Write-Host "Verification des images Docker"
-
-                                    docker --host $dockerHost image inspect "routing-ev-backend:$tag" | Out-Null
-
-                                    if ($LASTEXITCODE -ne 0) {
-                                        throw "Backend Docker image unavailable"
+                                            Write-Host "Temporary Docker configuration removed"
+                                        }
                                     }
-
-                                    docker --host $dockerHost image inspect "routing-ev-frontend:$tag" | Out-Null
-
-                                    if ($LASTEXITCODE -ne 0) {
-                                        throw "Frontend Docker image unavailable"
-                                    }
-
-                                    # Publication du backend
-
-                                    Write-Host "Publication du backend"
-
-                                    $backendTarget = "${registry}/routing-ev-backend:${tag}"
-
-                                    docker --host $dockerHost tag "routing-ev-backend:$tag" $backendTarget
-
-                                    if ($LASTEXITCODE -ne 0) {
-                                        throw "Backend Docker tag failed"
-                                    }
-
-                                    docker --config $configDir --host $dockerHost push $backendTarget
-
-                                    if ($LASTEXITCODE -ne 0) {
-                                        throw "Nexus backend push failed"
-                                    }
-
-                                    Write-Host "Backend image published successfully"
-
-                                    # Publication du frontend
-
-                                    Write-Host "Publication du frontend"
-
-                                    $frontendTarget = "${registry}/routing-ev-frontend:${tag}"
-
-                                    docker --host $dockerHost tag "routing-ev-frontend:$tag" $frontendTarget
-
-                                    if ($LASTEXITCODE -ne 0) {
-                                        throw "Frontend Docker tag failed"
-                                    }
-
-                                    docker --config $configDir --host $dockerHost push $frontendTarget
-
-                                    if ($LASTEXITCODE -ne 0) {
-                                        throw "Nexus frontend push failed"
-                                    }
-
-                                    Write-Host "Frontend image published successfully"
-
-                                    Write-Host "Images publiees dans Nexus"
-
-                                } finally {
-
-                                    # Supprimer la configuration temporaire
-
-                                    if (Test-Path -LiteralPath $configDir) {
-
-                                        Remove-Item -LiteralPath $configDir -Recurse -Force
-
-                                        Write-Host "Temporary Docker configuration removed"
-                                    }
-                                }
-                            '''
+                                '''
+                            }
                         }
                     }
                 }
@@ -348,25 +370,48 @@ pipeline {
     }
 
     post {
-        failure {
-            withCredentials([
-                string(
-                    credentialsId: 'jenkins-webhook-secret',
-                    variable: 'WEBHOOK_TOKEN'
-                )
-            ]) {
-                sh '''
-                    set +x
+        always {
+            script {
 
-                    curl --silent --show-error --fail \
-                        --max-time 15 \
-                        -X POST \
-                        http://host.docker.internal:8000/webhooks/jenkins \
-                        -H "Content-Type: application/json" \
-                        -H "X-Webhook-Token: $WEBHOOK_TOKEN" \
-                        -d '{"build_number":'"$BUILD_NUMBER"',"status":"FAILURE"}' \
-                        || echo "Webhook notification failed"
-                '''
+                def status = currentBuild.currentResult
+
+                if (params.DEMO_MODE) {
+
+                    echo "Build de demonstration : pas de webhook vers les statistiques normales"
+
+                }
+                else if (status in ['SUCCESS', 'FAILURE']) {
+
+                    withEnv([
+                        "PIPELINE_RESULT=${status}"
+                    ]) {
+
+                        withCredentials([
+                            string(
+                                credentialsId: 'jenkins-webhook-secret',
+                                variable: 'WEBHOOK_TOKEN'
+                            )
+                        ]) {
+
+                            sh '''
+                                set +x
+
+                                curl --silent --show-error --fail \
+                                    --max-time 15 \
+                                    -X POST \
+                                    http://host.docker.internal:8000/webhooks/jenkins \
+                                    -H "Content-Type: application/json" \
+                                    -H "X-Webhook-Token: $WEBHOOK_TOKEN" \
+                                    -d '{"build_number":'"$BUILD_NUMBER"',"status":"'"$PIPELINE_RESULT"'"}' \
+                                    || echo "Webhook notification failed"
+                            '''
+                        }
+                    }
+                }
+                else {
+
+                    echo "Statut ${status} non pris en charge par le webhook"
+                }
             }
         }
     }
