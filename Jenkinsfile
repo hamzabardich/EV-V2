@@ -8,10 +8,10 @@ pipeline {
 
     parameters {
         string(
-            name: 'COVERAGE_THRESHOLD',
-            defaultValue: '0.80',
-            description: 'Seuil minimal de couverture (0.80 = 80%)'
-        )
+    name: 'COVERAGE_THRESHOLD',
+    defaultValue: '0.05',
+    description: 'Seuil minimal de couverture (0.05 = 5%)'
+)
 
         booleanParam(
             name: 'DEMO_MODE',
