@@ -1,3 +1,4 @@
+
 pipeline {
     agent any
 
@@ -213,63 +214,130 @@ pipeline {
 
                         withCredentials([
                             usernamePassword(
-                                credentialsId: 'nexus-credentials',
+                                credentialsId: 'nexus-registry-ci',
                                 usernameVariable: 'NEXUS_USERNAME',
                                 passwordVariable: 'NEXUS_PASSWORD'
                             )
                         ]) {
 
                             powershell '''
-                                $ErrorActionPreference = 'Stop'
-                                $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
-
                                 $registry = "localhost:8083"
                                 $tag = $env:BUILD_NUMBER
 
+                                $configDir = Join-Path $env:TEMP (
+                                    "nexus-ci-" + [guid]::NewGuid()
+                                )
+
                                 try {
 
-                                    Write-Host "Connexion au registre Nexus"
+                                    Write-Host "Preparation de la configuration Nexus"
 
-                                    $env:NEXUS_PASSWORD | docker login $registry --username $env:NEXUS_USERNAME --password-stdin
+                                    New-Item -ItemType Directory `
+                                        -Path $configDir `
+                                        -ErrorAction Stop | Out-Null
+
+                                    # Construire les informations d'authentification
+
+                                    $credentials = "$($env:NEXUS_USERNAME):$($env:NEXUS_PASSWORD)"
+
+                                    $auth = [Convert]::ToBase64String(
+                                        [System.Text.Encoding]::UTF8.GetBytes($credentials)
+                                    )
+
+                                    # Configuration Docker temporaire
+
+                                    $config = @{
+                                        auths = @{
+                                            "localhost:8083" = @{
+                                                auth = $auth
+                                            }
+                                        }
+                                    } | ConvertTo-Json -Depth 5
+
+                                    [System.IO.File]::WriteAllText(
+                                        (Join-Path $configDir "config.json"),
+                                        $config,
+                                        [System.Text.UTF8Encoding]::new($false)
+                                    )
+
+                                    # Recuperer le moteur Docker Desktop
+
+                                    $dockerHost = docker context inspect desktop-linux --format "{{.Endpoints.docker.Host}}"
 
                                     if ($LASTEXITCODE -ne 0) {
-                                        throw "Nexus authentication failed"
+                                        throw "Docker context unavailable"
                                     }
+
+                                    Remove-Item Env:DOCKER_CONTEXT -ErrorAction SilentlyContinue
+
+                                    # Verifier la presence des deux images
+
+                                    Write-Host "Verification des images Docker"
+
+                                    docker --host $dockerHost image inspect "routing-ev-backend:$tag" | Out-Null
+
+                                    if ($LASTEXITCODE -ne 0) {
+                                        throw "Backend Docker image unavailable"
+                                    }
+
+                                    docker --host $dockerHost image inspect "routing-ev-frontend:$tag" | Out-Null
+
+                                    if ($LASTEXITCODE -ne 0) {
+                                        throw "Frontend Docker image unavailable"
+                                    }
+
+                                    # Publication du backend
 
                                     Write-Host "Publication du backend"
 
-                                    docker tag "routing-ev-backend:$tag" "$registry/routing-ev-backend:$tag"
+                                    $backendTarget = "${registry}/routing-ev-backend:${tag}"
+
+                                    docker --host $dockerHost tag "routing-ev-backend:$tag" $backendTarget
 
                                     if ($LASTEXITCODE -ne 0) {
                                         throw "Backend Docker tag failed"
                                     }
 
-                                    docker push "$registry/routing-ev-backend:$tag"
+                                    docker --config $configDir --host $dockerHost push $backendTarget
 
                                     if ($LASTEXITCODE -ne 0) {
                                         throw "Nexus backend push failed"
                                     }
 
+                                    Write-Host "Backend image published successfully"
+
+                                    # Publication du frontend
+
                                     Write-Host "Publication du frontend"
 
-                                    docker tag "routing-ev-frontend:$tag" "$registry/routing-ev-frontend:$tag"
+                                    $frontendTarget = "${registry}/routing-ev-frontend:${tag}"
+
+                                    docker --host $dockerHost tag "routing-ev-frontend:$tag" $frontendTarget
 
                                     if ($LASTEXITCODE -ne 0) {
                                         throw "Frontend Docker tag failed"
                                     }
 
-                                    docker push "$registry/routing-ev-frontend:$tag"
+                                    docker --config $configDir --host $dockerHost push $frontendTarget
 
                                     if ($LASTEXITCODE -ne 0) {
                                         throw "Nexus frontend push failed"
                                     }
 
+                                    Write-Host "Frontend image published successfully"
+
                                     Write-Host "Images publiees dans Nexus"
 
                                 } finally {
 
-                                    docker logout $registry
+                                    # Supprimer la configuration temporaire
 
+                                    if (Test-Path -LiteralPath $configDir) {
+
+                                        Remove-Item -LiteralPath $configDir -Recurse -Force
+
+                                        Write-Host "Temporary Docker configuration removed"
+                                    }
                                 }
                             '''
                         }
